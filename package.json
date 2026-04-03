@@ -1,0 +1,17 @@
+{
+  "name": "paladin",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/pg": "^8.20.0"
+  },
+  "peerDependencies": {
+    "typescript": "^6.0.2"
+  },
+  "dependencies": {
+    "effect": "^3.21.0",
+    "pg": "^8.20.0"
+  }
+}
