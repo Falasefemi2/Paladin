@@ -1,27 +1,25 @@
 import { migrate } from "./src/schema";
 import { enqueue } from "./src/queue";
 import { register, start } from "./src/worker";
+import { Effect } from "effect";
+import { DatabaseLive } from "./src/db";
 
-async function main() {
-  await migrate();
+const main = () =>
+  Effect.gen(function* () {
+    yield* migrate;
 
-  // register a handler for the "email" queue
-  register("email", async (payload) => {
-    console.log("Sending email to:", payload);
-    // simulate work
-    await new Promise((r) => setTimeout(r, 500));
+    register("email", (payload) =>
+      Effect.gen(function* () {
+        yield* Effect.log(`Sending email to: ${JSON.stringify(payload)}`);
+      }),
+    );
+
+    const id = yield* enqueue("email", {
+      to: "davidfalase228@gmail.com",
+      subject: "Hello artist",
+    });
+    yield* Effect.log(`Enqueued job: ${id}`);
+    yield* start("email");
   });
 
-  // enqueue a test job
-  const id = await enqueue("email", {
-    to: "test@example.com",
-    subject: "Hello from Paladin",
-  });
-  console.log("Enqueued job:", id);
-
-  // start the worker
-  start("email");
-}
-
-main();
-
+Effect.runPromise(main().pipe(Effect.provide(DatabaseLive)));

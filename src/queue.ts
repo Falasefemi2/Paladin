@@ -1,19 +1,29 @@
+import { Effect } from "effect";
 import { executeSql } from "./db";
 
-export async function enqueue(queue: string, payload: unknown, runAt?: Date) {
-  const result = await executeSql(
-    `INSERT INTO jobs (queue, payload, run_at)
-     VALUES ($1, $2, COALESCE($3, now()))
-     RETURNING id`,
-    [queue, JSON.stringify(payload), runAt ?? null],
-  );
-
-  return result.rows[0].id;
+export class QueueError {
+  readonly _tag = "QueueError";
+  constructor(readonly cause: unknown) {}
 }
 
-export async function fetch(queue: string, limit = 1) {
-  const result = await executeSql(
-    `WITH next AS (
+export const enqueue = (queue: string, payload: unknown, runAt?: Date) =>
+  Effect.gen(function* () {
+    const result = yield* executeSql(
+      `INSERT INTO jobs (queue,payload,run_at)
+        VALUES ($1,$2, COALESCE($3,now()))
+        RETURNING id`,
+      [queue, JSON.stringify(payload), runAt ?? null],
+    );
+    if (result.rows.length === 0) {
+      return yield* Effect.fail(new QueueError("No job was inserted"));
+    }
+    return result.rows[0].id;
+  });
+
+export const fetch = (queue: string, limit = 1) =>
+  Effect.gen(function* () {
+    const result = yield* executeSql(
+      `WITH next AS (
       SELECT id
       FROM jobs
       WHERE queue = $1
@@ -29,25 +39,26 @@ export async function fetch(queue: string, limit = 1) {
     FROM next
     WHERE jobs.id = next.id
     RETURNING jobs.*`,
-    [queue, limit],
-  );
+      [queue, limit],
+    );
+    return result.rows;
+  });
 
-  return result.rows;
-}
-
-export async function complete(id: string, output?: unknown) {
-  await executeSql(
-    `UPDATE jobs SET
+export const complete = (id: string, output?: unknown) =>
+  Effect.gen(function* () {
+    yield* executeSql(
+      `UPDATE jobs SET
       status = 'completed',
       updated_at = now()
     WHERE id = $1`,
-    [id],
-  );
-}
+      [id],
+    );
+  });
 
-export async function fail(id: string, error: string) {
-  await executeSql(
-    `UPDATE jobs SET
+export const fail = (id: string, error: string) =>
+  Effect.gen(function* () {
+    yield* executeSql(
+      `UPDATE jobs SET
       status = CASE 
         WHEN retry_count < max_retry THEN 'retry'::job_state
         ELSE 'failed'::job_state
@@ -60,6 +71,6 @@ export async function fail(id: string, error: string) {
       END,
       updated_at = now()
     WHERE id = $1`,
-    [id, error],
-  );
-}
+      [id, error],
+    );
+  });
